@@ -1,10 +1,12 @@
 import { Suspense } from 'react';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 import { logout } from '@/app/auth-actions';
-import { Layers, LogOut } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { isAdminEmail } from '@/lib/admin';
+import { Database, Layers, LogOut } from 'lucide-react';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { ModeToggle } from '@/components/mode-toggle';
 import { WorkspaceBoard } from '@/components/workspace-board';
 
@@ -36,6 +38,20 @@ async function AuthenticatedWorkspace() {
           </div>
 
           <div className="flex items-center gap-2">
+            {isAdminEmail(session.email) && (
+              <Link
+                href="/admin"
+                aria-label="Admin console"
+                className={buttonVariants({
+                  variant: 'outline',
+                  size: 'sm',
+                  className: 'gap-1.5',
+                })}
+              >
+                <Database className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Admin</span>
+              </Link>
+            )}
             <ModeToggle />
             <form action={logout}>
               <Button
