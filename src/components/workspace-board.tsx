@@ -14,6 +14,8 @@ import {
   Pencil,
   Star,
   Check,
+  ChevronDown,
+  ListFilter,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -37,6 +39,9 @@ type Note = {
   completed: boolean;
   createdAt: Date;
 };
+
+const NOTE_VIEWS = ['All notes', 'Favorites', 'Completed', 'In Progress'] as const;
+type NoteView = (typeof NOTE_VIEWS)[number];
 
 const CATEGORIES: Record<string, { label: string; color: string; dot: string }> = {
   Work: {
@@ -64,18 +69,32 @@ const CATEGORIES: Record<string, { label: string; color: string; dot: string }> 
 export function WorkspaceBoard({ initialNotes }: { initialNotes: Note[] }) {
   const [selectedCategory, setSelectedCategory] = useState('Work');
   const [filter, setFilter] = useState('All');
+  const [noteView, setNoteView] = useState<NoteView>('All notes');
   const [searchQuery, setSearchQuery] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
   const filteredNotes = initialNotes.filter((note) => {
     const matchesCategory = filter === 'All' || note.category === filter;
+    const matchesView =
+      noteView === 'All notes' ||
+      (noteView === 'Favorites' && note.favorite) ||
+      (noteView === 'Completed' && note.completed) ||
+      (noteView === 'In Progress' && !note.completed);
     const matchesSearch = note.title
       .toLowerCase()
       .includes(searchQuery.trim().toLowerCase());
-    return matchesCategory && matchesSearch;
+    return matchesCategory && matchesView && matchesSearch;
   });
+  const favoriteCount = initialNotes.filter((note) => note.favorite).length;
   const completedCount = initialNotes.filter((note) => note.completed).length;
+  const inProgressCount = initialNotes.length - completedCount;
+  const viewCounts: Record<NoteView, number> = {
+    'All notes': initialNotes.length,
+    Favorites: favoriteCount,
+    Completed: completedCount,
+    'In Progress': inProgressCount,
+  };
 
   async function handleAdd(formData: FormData) {
     const title = formData.get('title');
@@ -96,7 +115,7 @@ export function WorkspaceBoard({ initialNotes }: { initialNotes: Note[] }) {
     toast.info('Item removed');
   }
 
-  async function handleUpdate(id: number, formData: FormData) {
+  async function handleUpdate(note: Note, formData: FormData) {
     const title = formData.get('title');
     const description = formData.get('description');
     if (typeof title !== 'string' || typeof description !== 'string') {
@@ -105,7 +124,11 @@ export function WorkspaceBoard({ initialNotes }: { initialNotes: Note[] }) {
     }
 
     try {
-      await updateNote(id, title, description);
+      await updateNote(note.id, {
+        title,
+        description,
+        category: note.category,
+      });
       setEditingId(null);
       toast.success('Item updated');
     } catch {
@@ -173,7 +196,38 @@ export function WorkspaceBoard({ initialNotes }: { initialNotes: Note[] }) {
       </Card>
 
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+        <div className="flex flex-wrap items-center gap-1.5 pb-1 sm:pb-0">
+          <Menu.Root>
+            <Menu.Trigger
+              aria-label="Filter notes by view"
+              className="inline-flex h-7 shrink-0 items-center gap-2 rounded-full border border-border/60 bg-card/70 px-3 text-xs font-medium text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <ListFilter className="h-3.5 w-3.5" />
+              {noteView}
+              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Positioner side="bottom" align="start" sideOffset={4}>
+                <Menu.Popup className="z-50 min-w-44 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg outline-none">
+                  {NOTE_VIEWS.map((view) => (
+                    <Menu.Item
+                      key={view}
+                      onClick={() => setNoteView(view)}
+                      className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none data-highlighted:bg-muted"
+                    >
+                      <span className="flex-1">{view}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {viewCounts[view]}
+                      </span>
+                      {noteView === view && (
+                        <Check className="h-4 w-4 text-primary" />
+                      )}
+                    </Menu.Item>
+                  ))}
+                </Menu.Popup>
+              </Menu.Positioner>
+            </Menu.Portal>
+          </Menu.Root>
           {['All', ...Object.keys(CATEGORIES)].map((tab) => (
             <Button
               key={tab}
@@ -256,7 +310,7 @@ export function WorkspaceBoard({ initialNotes }: { initialNotes: Note[] }) {
                     <div className="min-w-0 flex-1">
                       {editingId === note.id ? (
                         <form
-                          action={(formData) => handleUpdate(note.id, formData)}
+                          action={(formData) => handleUpdate(note, formData)}
                           className="space-y-2"
                         >
                           <Input
